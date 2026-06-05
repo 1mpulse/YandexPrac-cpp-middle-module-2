@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstdlib>
 #include <expected>
 #include <limits>
 #include <string>
@@ -13,22 +14,13 @@
 
 namespace stdx::details {
 
-// Функция для парсинга значения с учетом спецификатора формата
 template <typename T>
-std::expected<T, scan_error> parse_value_with_format(std::string_view input, std::string_view fmt) {
+std::expected<T, scan_error> parse_value(std::string_view input) {
     if constexpr (std::is_same_v<T, std::string>) {
-        if (!fmt.empty() && fmt != "s") {
-            return std::unexpected(scan_error{"invalid_input string"});
-        }
-
         return std::string{input};
     }
 
     if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool>) {
-        if (!fmt.empty() && fmt != "d") {
-            return std::unexpected(scan_error{"invalid_input int"});
-        }
-
         std::string buffer{input};
         const char* begin = buffer.c_str();
         char* end = nullptr;
@@ -41,7 +33,7 @@ std::expected<T, scan_error> parse_value_with_format(std::string_view input, std
             }
 
             if (*end != '\0') {
-                return std::unexpected(scan_error{"failed parse int"});
+                return std::unexpected(scan_error{"failed_parse int"});
             }
 
             auto min_value = std::numeric_limits<T>::min();
@@ -72,10 +64,6 @@ std::expected<T, scan_error> parse_value_with_format(std::string_view input, std
     }
 
     if constexpr (std::is_floating_point_v<T>) {
-        if (!fmt.empty() && fmt != "f") {
-            return std::unexpected(scan_error{"invalid_input float"});
-        }
-
         std::string buffer{input};
         const char* begin = buffer.c_str();
         char* end = nullptr;
@@ -101,6 +89,36 @@ std::expected<T, scan_error> parse_value_with_format(std::string_view input, std
         }
 
         return static_cast<T>(value);
+    }
+
+    return std::unexpected(scan_error{"unsupported type"});
+}
+
+// Функция для парсинга значения с учетом спецификатора формата
+template <typename T>
+std::expected<T, scan_error> parse_value_with_format(std::string_view input, std::string_view fmt) {
+    if constexpr (std::is_same_v<T, std::string>) {
+        if (!fmt.empty() && fmt != "s") {
+            return std::unexpected(scan_error{"invalid_input string"});
+        }
+
+        return parse_value<T>(input);
+    }
+
+    if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool>) {
+        if (!fmt.empty() && fmt != "d") {
+            return std::unexpected(scan_error{"invalid_input int"});
+        }
+
+        return parse_value<T>(input);
+    }
+
+    if constexpr (std::is_floating_point_v<T>) {
+        if (!fmt.empty() && fmt != "f") {
+            return std::unexpected(scan_error{"invalid_input float"});
+        }
+
+        return parse_value<T>(input);
     }
 
     return std::unexpected(scan_error{"unsupported type"});
