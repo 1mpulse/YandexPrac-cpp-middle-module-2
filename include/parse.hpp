@@ -1,8 +1,11 @@
 #pragma once
 
+#include <cmath>
 #include <expected>
+#include <limits>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -10,12 +13,133 @@
 
 namespace stdx::details {
 
-// здесь ваш код
+template <typename T>
+std::expected<T, scan_error> parse_value(std::string_view input) {
+    using value_type = std::remove_cv_t<std::remove_reference_t<T>>;
+
+    if constexpr (std::is_same_v<value_type, std::string>) {
+        return std::string{input};
+    }
+
+    if constexpr (std::is_same_v<value_type, std::string_view>) {
+        return input;
+    }
+
+    if constexpr (std::is_integral_v<value_type> && !std::is_same_v<value_type, bool>) {
+        std::string buffer{input};
+        const char* begin = buffer.c_str();
+        char* end = nullptr;
+
+        if constexpr (std::is_signed_v<value_type>) {
+            long long value = std::strtoll(begin, &end, 10);
+
+            if (begin == end) {
+                return std::unexpected(scan_error{"invalid_input int"});
+            }
+
+            if (*end != '\0') {
+                return std::unexpected(scan_error{"failed_parse int"});
+            }
+
+
+            auto min_value = std::numeric_limits<value_type>::min();
+            auto max_value = std::numeric_limits<value_type>::max();
+            if (value < min_value || value > max_value) {
+                return std::unexpected(scan_error{"overflow int"});
+            }
+
+            return static_cast<value_type>(value);
+        }
+
+        if (!input.empty() && input.front() == '-') {
+            return std::unexpected(scan_error{"invalid_input int"});
+        }
+
+        unsigned long long value = std::strtoull(begin, &end, 10);
+
+        if (begin == end) {
+            return std::unexpected(scan_error{"invalid_input int"});
+        }
+
+        if (*end != '\0') {
+            return std::unexpected(scan_error{"failed_parse int"});
+        }
+
+        auto max_value = std::numeric_limits<value_type>::max();
+        if (value > max_value) {
+            return std::unexpected(scan_error{"overflow int"});
+        }
+
+        return static_cast<value_type>(value);
+    }
+
+    if constexpr (std::is_floating_point_v<value_type>) {
+        std::string buffer{input};
+        const char* begin = buffer.c_str();
+        char* end = nullptr;
+
+        long double value = std::strtold(begin, &end);
+
+        if (begin == end) {
+            return std::unexpected(scan_error{"invalid_input float"});
+        }
+
+        if (*end != '\0') {
+            return std::unexpected(scan_error{"failed_parse float"});
+        }
+
+        if (std::isinf(static_cast<double>(value))) {
+            return std::unexpected(scan_error{"overflow float"});
+        }
+
+        auto min_value = std::numeric_limits<value_type>::lowest();
+        auto max_value = std::numeric_limits<value_type>::max();
+        if (value < min_value || value > max_value) {
+            return std::unexpected(scan_error{"overflow float"});
+        }
+
+        return static_cast<value_type>(value);
+    }
+
+    return std::unexpected(scan_error{"unsupported type"});
+}
 
 // Функция для парсинга значения с учетом спецификатора формата
 template <typename T>
 std::expected<T, scan_error> parse_value_with_format(std::string_view input, std::string_view fmt) {
-    // здесь ваш код
+    using value_type = std::remove_cv_t<std::remove_reference_t<T>>;
+
+    if constexpr (std::is_same_v<value_type, std::string> || std::is_same_v<value_type, std::string_view>) {
+        if (!fmt.empty() && fmt != "s") {
+            return std::unexpected(scan_error{"invalid_input string"});
+        }
+
+        return parse_value<T>(input);
+    }
+
+    if constexpr (std::is_integral_v<value_type> && !std::is_same_v<value_type, bool>) {
+        if constexpr (std::is_signed_v<value_type>) {
+            if (!fmt.empty() && fmt != "d") {
+                return std::unexpected(scan_error{"invalid_input int"});
+            }
+        } else {
+            if (!fmt.empty() && fmt != "u") {
+                return std::unexpected(scan_error{"invalid_input int"});
+            }
+        }
+
+        return parse_value<T>(input);
+    }
+
+    if constexpr (std::is_floating_point_v<value_type>) {
+        if (!fmt.empty() && fmt != "f") {
+            return std::unexpected(scan_error{"invalid_input float"});
+        }
+
+        return parse_value<T>(input);
+    }
+
+    return std::unexpected(scan_error{"unsupported type"});
 }
 
 // Функция для проверки корректности входных данных и выделения из обеих строк интересующих данных для парсинга
