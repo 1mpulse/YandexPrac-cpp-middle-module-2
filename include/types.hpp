@@ -26,4 +26,21 @@ struct scan_result {
     }
 };
 
+template <typename T>
+using scan_value_t = std::remove_cv_t<T>;
+
+template <typename T>
+constexpr bool is_supported_scan_type_v = std::is_same_v<scan_value_t<T>, int8_t> ||
+    std::is_same_v<scan_value_t<T>, int16_t> ||
+    std::is_same_v<scan_value_t<T>, int32_t> ||
+    std::is_same_v<scan_value_t<T>, int64_t> ||
+    std::is_same_v<scan_value_t<T>, uint8_t> ||
+    std::is_same_v<scan_value_t<T>, uint16_t> ||
+    std::is_same_v<scan_value_t<T>, uint32_t> ||
+    std::is_same_v<scan_value_t<T>, uint64_t> ||
+    std::is_same_v<scan_value_t<T>, float> ||
+    std::is_same_v<scan_value_t<T>, double> ||
+    std::is_same_v<scan_value_t<T>, std::string_view> ||
+    std::is_same_v<scan_value_t<T>, std::string>;
+
 } // namespace stdx::details

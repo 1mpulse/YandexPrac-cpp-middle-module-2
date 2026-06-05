@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cmath>
-#include <cstdlib>
 #include <expected>
 #include <limits>
 #include <string>
@@ -16,16 +15,22 @@ namespace stdx::details {
 
 template <typename T>
 std::expected<T, scan_error> parse_value(std::string_view input) {
-    if constexpr (std::is_same_v<T, std::string>) {
+    using value_type = std::remove_cv_t<std::remove_reference_t<T>>;
+
+    if constexpr (std::is_same_v<value_type, std::string>) {
         return std::string{input};
     }
 
-    if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool>) {
+    if constexpr (std::is_same_v<value_type, std::string_view>) {
+        return input;
+    }
+
+    if constexpr (std::is_integral_v<value_type> && !std::is_same_v<value_type, bool>) {
         std::string buffer{input};
         const char* begin = buffer.c_str();
         char* end = nullptr;
 
-        if constexpr (std::is_signed_v<T>) {
+        if constexpr (std::is_signed_v<value_type>) {
             long long value = std::strtoll(begin, &end, 10);
 
             if (begin == end) {
@@ -36,13 +41,18 @@ std::expected<T, scan_error> parse_value(std::string_view input) {
                 return std::unexpected(scan_error{"failed_parse int"});
             }
 
-            auto min_value = std::numeric_limits<T>::min();
-            auto max_value = std::numeric_limits<T>::max();
+
+            auto min_value = std::numeric_limits<value_type>::min();
+            auto max_value = std::numeric_limits<value_type>::max();
             if (value < min_value || value > max_value) {
                 return std::unexpected(scan_error{"overflow int"});
             }
 
-            return static_cast<T>(value);
+            return static_cast<value_type>(value);
+        }
+
+        if (!input.empty() && input.front() == '-') {
+            return std::unexpected(scan_error{"invalid_input int"});
         }
 
         unsigned long long value = std::strtoull(begin, &end, 10);
@@ -55,15 +65,15 @@ std::expected<T, scan_error> parse_value(std::string_view input) {
             return std::unexpected(scan_error{"failed_parse int"});
         }
 
-        auto max_value = std::numeric_limits<T>::max();
+        auto max_value = std::numeric_limits<value_type>::max();
         if (value > max_value) {
             return std::unexpected(scan_error{"overflow int"});
         }
 
-        return static_cast<T>(value);
+        return static_cast<value_type>(value);
     }
 
-    if constexpr (std::is_floating_point_v<T>) {
+    if constexpr (std::is_floating_point_v<value_type>) {
         std::string buffer{input};
         const char* begin = buffer.c_str();
         char* end = nullptr;
@@ -82,13 +92,13 @@ std::expected<T, scan_error> parse_value(std::string_view input) {
             return std::unexpected(scan_error{"overflow float"});
         }
 
-        auto min_value = std::numeric_limits<T>::lowest();
-        auto max_value = std::numeric_limits<T>::max();
+        auto min_value = std::numeric_limits<value_type>::lowest();
+        auto max_value = std::numeric_limits<value_type>::max();
         if (value < min_value || value > max_value) {
             return std::unexpected(scan_error{"overflow float"});
         }
 
-        return static_cast<T>(value);
+        return static_cast<value_type>(value);
     }
 
     return std::unexpected(scan_error{"unsupported type"});
@@ -97,7 +107,9 @@ std::expected<T, scan_error> parse_value(std::string_view input) {
 // Функция для парсинга значения с учетом спецификатора формата
 template <typename T>
 std::expected<T, scan_error> parse_value_with_format(std::string_view input, std::string_view fmt) {
-    if constexpr (std::is_same_v<T, std::string>) {
+    using value_type = std::remove_cv_t<std::remove_reference_t<T>>;
+
+    if constexpr (std::is_same_v<value_type, std::string> || std::is_same_v<value_type, std::string_view>) {
         if (!fmt.empty() && fmt != "s") {
             return std::unexpected(scan_error{"invalid_input string"});
         }
@@ -105,15 +117,21 @@ std::expected<T, scan_error> parse_value_with_format(std::string_view input, std
         return parse_value<T>(input);
     }
 
-    if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool>) {
-        if (!fmt.empty() && fmt != "d") {
-            return std::unexpected(scan_error{"invalid_input int"});
+    if constexpr (std::is_integral_v<value_type> && !std::is_same_v<value_type, bool>) {
+        if constexpr (std::is_signed_v<value_type>) {
+            if (!fmt.empty() && fmt != "d") {
+                return std::unexpected(scan_error{"invalid_input int"});
+            }
+        } else {
+            if (!fmt.empty() && fmt != "u") {
+                return std::unexpected(scan_error{"invalid_input int"});
+            }
         }
 
         return parse_value<T>(input);
     }
 
-    if constexpr (std::is_floating_point_v<T>) {
+    if constexpr (std::is_floating_point_v<value_type>) {
         if (!fmt.empty() && fmt != "f") {
             return std::unexpected(scan_error{"invalid_input float"});
         }
